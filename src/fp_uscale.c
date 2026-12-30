@@ -1117,8 +1117,8 @@ mrb_read_float(const char *str, char **endp, double *fp)
     a = ++p;
   }
 
-  /* fractional part */
-  if (*p == '.') {
+  /* fractional part; a '.' without a digit after it is not part of the number */
+  if (*p == '.' && ISDIGIT(p[1])) {
     p++;
     if (nd == 0) {
       /* capped for the same reason: past it the result is 0.0 */

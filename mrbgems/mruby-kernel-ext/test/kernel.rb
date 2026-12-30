@@ -392,6 +392,9 @@ assert('Kernel#Float') do
   assert_raise(ArgumentError) { Float('_68') }
   assert_raise(ArgumentError) { Float(' _68') }
   assert_raise(ArgumentError) { Float('1_2.3__4') }
+  assert_raise(ArgumentError) { Float('1.') }
+  assert_raise(ArgumentError) { Float('-1. ') }
+  assert_raise(ArgumentError) { Float('1.e5') }
 end
 
 assert('Kernel#Float with long digit strings', '#7846') do
