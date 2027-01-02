@@ -374,6 +374,7 @@ mrb_time_strftime(mrb_state *mrb, mrb_value self)
   p = RSTRING_PTR(format);
   e = p + RSTRING_LEN(format);
   const char *start = p;        /* what is not formatted yet */
+  mrb_int widths = 0;           /* of the directives in it */
   while (next_directive(p, e, &d)) {
     if (d.width >= MAX_BUFFER_SIZE) {
       mrb_raise(mrb, E_ARGUMENT_ERROR, "strftime width too big");
@@ -382,10 +383,11 @@ mrb_time_strftime(mrb_state *mrb, mrb_value self)
     mrb_bool here = fraction ||
         (d.plain ? d.conv != '\0' && (strchr("Pklz", d.conv) || (utc && strchr("sZ", d.conv)) || (short_year && strchr("CFGY", d.conv)))
                  : !d.plus && d.conv != 'E' && d.conv != 'O');
-    if (here || d.beg - start > MAX_SEGMENT_SIZE) {
+    if (here || d.beg - start + widths + d.width > MAX_SEGMENT_SIZE) {
       cat_strftime(mrb, result, start, p - start, tm);
       mrb_str_cat(mrb, result, p, d.beg - p);
       start = d.beg;
+      widths = 0;
     }
     if (here) {
       if (fraction) {
@@ -395,6 +397,9 @@ mrb_time_strftime(mrb_state *mrb, mrb_value self)
         mrb_str_cat(mrb, result, d.beg, d.end - d.beg); /* as it is */
       }
       start = d.end;
+    }
+    else {
+      widths += d.width;
     }
     p = d.end;
   }
