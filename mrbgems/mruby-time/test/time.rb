@@ -526,3 +526,40 @@ assert('2000 times 500us make a second') do
   end
   assert_equal(0, t.usec)
 end
+
+assert('Time.local with a time that the clock shows twice or skips') do
+  # the noons around the changes of the local clock in 2024, if it has any
+  noons = []
+  12.times { |m| 28.times { |d| noons << Time.local(2024, m + 1, d + 1, 12) } }
+  back = ahead = nil
+  noons.each_cons(2) do |a, b|
+    back = [a, b] if a.utc_offset > b.utc_offset
+    ahead = [a, b] if a.utc_offset < b.utc_offset
+  end
+  skip 'the local clock does not change' unless back && ahead
+
+  change = lambda do |a, b|
+    lo, hi = a.to_i, b.to_i
+    while hi - lo > 1
+      mid = lo + (hi - lo).div(2)
+      if Time.at(mid).utc_offset == a.utc_offset
+        lo = mid
+      else
+        hi = mid
+      end
+    end
+    Time.at(hi)
+  end
+
+  # the later of the two, whatever was asked before
+  t = change.call(*back)
+  [1, 7].each do |month|
+    Time.local(2024, month)
+    assert_equal t, Time.local(t.year, t.month, t.day, t.hour, t.min, t.sec)
+  end
+
+  # the first time skipped is the first one after the change
+  t = change.call(*ahead)
+  w = Time.at(t.to_i + ahead[0].utc_offset).utc
+  assert_equal t, Time.local(w.year, w.month, w.day, w.hour, w.min, w.sec)
+end

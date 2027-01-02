@@ -717,6 +717,43 @@ time_split_fraction(mrb_state *mrb, mrb_value num, mrb_int unit, mrb_int *nsec)
   return n;
 }
 
+/* The seconds from the UTC time `utc` to what the local clock shows at `t` */
+static int64_t
+local_offset(time_t t, int64_t utc)
+{
+  struct tm buf;
+  const struct tm *tm = localtime_r(&t, &buf);
+
+  return tm ? utc_seconds(tm) - utc : 0;
+}
+
+/* The time at which the local clock shows `wall`, near to `t`. Where the clock
+   is set back it shows some times twice, and mktime(3) gives one or the other,
+   with glibc depending on the calls before it. As CRuby does, take the later
+   one, and for a time that is skipped go on with the offset before it. */
+static time_t
+local_time_near(time_t t, int64_t wall)
+{
+  const time_t day = HOURS_PER_DAY * MINS_PER_HOUR * SECS_PER_MIN;
+  struct tm buf;
+  const struct tm *tm;
+
+  if (t < MRB_TIME_MIN + day || t > MRB_TIME_MAX - day) return t;
+  tm = gmtime_r(&t, &buf);
+  if (!tm) return t;
+
+  int64_t utc = utc_seconds(tm); /* not `t`, which can count leap seconds */
+  int64_t before = local_offset(t - day, utc - day);
+  int64_t after = local_offset(t + day, utc + day);
+  if (before == after) return t;
+
+  int64_t later = wall - after;
+  if (local_offset(t + (time_t)(later - utc), later) == after) {
+    return t + (time_t)(later - utc);
+  }
+  return t + (time_t)(wall - before - utc);
+}
+
 static struct mrb_time*
 time_mktime(mrb_state *mrb, mrb_int ayear, mrb_int amonth, mrb_int aday,
   mrb_int ahour, mrb_int amin, mrb_value sec, mrb_value usec,
@@ -785,6 +822,7 @@ time_mktime(mrb_state *mrb, mrb_int ayear, mrb_int amonth, mrb_int aday,
     mk = mktime;
   }
 
+  int64_t wall = utc_seconds(&nowtime);
   time_t nowsecs = (*mk)(&nowtime);
   /*
    * Handle mktime/timegm failure (returns -1):
@@ -803,6 +841,9 @@ time_mktime(mrb_state *mrb, mrb_int ayear, mrb_int amonth, mrb_int aday,
       mrb_raise(mrb, E_ARGUMENT_ERROR, "invalid time");
     }
     /* Original time was valid epoch-1, keep nowsecs = -1 */
+  }
+  if (timezone == MRB_TIMEZONE_LOCAL) {
+    nowsecs = local_time_near(nowsecs, wall);
   }
 
   return time_alloc_time(mrb, nowsecs, ausec * NSECS_PER_USEC + sec_nsec + usec_nsec, timezone);
