@@ -13,6 +13,9 @@
 #include <string.h>
 
 #define MAX_BUFFER_SIZE 4096
+/* strftime(3) gets about this many bytes of the format at a time, so that the
+   result fits in the buffer */
+#define MAX_SEGMENT_SIZE 64
 
 /* The seconds since the Unix epoch of a struct tm in UTC. Not Time#to_i,
    which cannot answer a time out of the range of Integer. */
@@ -80,6 +83,8 @@ next_directive(const char *p, const char *e, struct directive *d)
   d->plain = (p - d->beg == 1);
   d->conv = *p;
   if (d->colons > (d->conv == 'z' ? 3 : 0)) d->valid = FALSE;
+  /* the conversion after an `E` or `O` goes with it */
+  if ((*p == 'E' || *p == 'O') && p + 1 < e && p[1] != '%') p++;
   d->end = p + 1;
   return TRUE;
 }
@@ -374,10 +379,15 @@ mrb_time_strftime(mrb_state *mrb, mrb_value self)
       mrb_raise(mrb, E_ARGUMENT_ERROR, "strftime width too big");
     }
     mrb_bool fraction = fraction_p(&d) && d.valid;
-    if (fraction ||
+    mrb_bool here = fraction ||
         (d.plain ? d.conv != '\0' && (strchr("Pklz", d.conv) || (utc && strchr("sZ", d.conv)) || (short_year && strchr("CFGY", d.conv)))
-                 : !d.plus && d.conv != 'E' && d.conv != 'O')) {
-      cat_strftime(mrb, result, start, d.beg - start, tm);
+                 : !d.plus && d.conv != 'E' && d.conv != 'O');
+    if (here || d.beg - start > MAX_SEGMENT_SIZE) {
+      cat_strftime(mrb, result, start, p - start, tm);
+      mrb_str_cat(mrb, result, p, d.beg - p);
+      start = d.beg;
+    }
+    if (here) {
       if (fraction) {
         cat_fraction(mrb, result, nsec, &d);
       }
@@ -388,7 +398,8 @@ mrb_time_strftime(mrb_state *mrb, mrb_value self)
     }
     p = d.end;
   }
-  cat_strftime(mrb, result, start, e - start, tm);
+  cat_strftime(mrb, result, start, p - start, tm);
+  mrb_str_cat(mrb, result, p, e - p);
 
   return result;
 }

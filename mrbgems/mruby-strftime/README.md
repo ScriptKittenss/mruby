@@ -117,11 +117,8 @@ rather than null-terminated.
 
 ### Buffer Management
 
-The implementation uses dynamic buffer allocation:
-
-- Initial buffer size: 64 bytes
-- Maximum buffer size: 4096 bytes
-- Automatically grows when needed for longer formatted strings
+`strftime(3)` gets the format in short pieces, each with a buffer of up to 4096
+bytes. There is no limit on the length of the whole string.
 
 ### Platform Compatibility
 

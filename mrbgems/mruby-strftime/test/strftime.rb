@@ -260,6 +260,13 @@ assert('Time#strftime with various time components') do
   assert_equal '07', t.strftime('%S')
 end
 
+assert('Time#strftime with a long result') do
+  t = Time.gm(2024, 2, 3)
+  assert_equal 'x' * 5000, t.strftime('x' * 5000)
+  assert_equal '2024' * 1100, t.strftime('%Y' * 1100)
+  assert_equal 'x' * 4095 + '2024', t.strftime('x' * 4095 + '%Y')
+end
+
 assert('Time#strftime argument type error') do
   t = Time.now
 
