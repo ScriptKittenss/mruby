@@ -717,14 +717,14 @@ time_split_fraction(mrb_state *mrb, mrb_value num, mrb_int unit, mrb_int *nsec)
   return n;
 }
 
-/* The seconds from the UTC time `utc` to what the local clock shows at `t` */
+/* The seconds from UTC to what the local clock shows at `t` */
 static int64_t
-local_offset(time_t t, int64_t utc)
+local_offset(time_t t)
 {
-  struct tm buf;
-  const struct tm *tm = localtime_r(&t, &buf);
+  struct tm local, utc; /* `t` itself can count leap seconds */
 
-  return tm ? utc_seconds(tm) - utc : 0;
+  if (!localtime_r(&t, &local) || !gmtime_r(&t, &utc)) return 0;
+  return utc_seconds(&local) - utc_seconds(&utc);
 }
 
 /* The time at which the local clock shows `wall`, near to `t`. Where the clock
@@ -742,16 +742,15 @@ local_time_near(time_t t, int64_t wall)
   tm = gmtime_r(&t, &buf);
   if (!tm) return t;
 
-  int64_t utc = utc_seconds(tm); /* not `t`, which can count leap seconds */
-  int64_t before = local_offset(t - day, utc - day);
-  int64_t after = local_offset(t + day, utc + day);
+  int64_t offset = wall - utc_seconds(tm); /* if the clock shows `wall` at `t` */
+  int64_t before = local_offset(t - day);
+  int64_t after = local_offset(t + day);
   if (before == after) return t;
 
-  int64_t later = wall - after;
-  if (local_offset(t + (time_t)(later - utc), later) == after) {
-    return t + (time_t)(later - utc);
-  }
-  return t + (time_t)(wall - before - utc);
+  time_t later = t + (time_t)(offset - after);
+  if (local_offset(later) == after) return later;
+  if (local_offset(t) == offset) return t;
+  return t + (time_t)(offset - before);
 }
 
 static struct mrb_time*
